@@ -57,6 +57,8 @@ Our jobs partly shift:
 
 ## Unit tests: a first example {.medium}
 
+Click the GitHub logo at the bottom to get the code for this talk.
+
 ::: panel-tabset
 ### R
 
