@@ -1,0 +1,15 @@
+# RStudio / R
+.Rproj.user/
+.Rhistory
+.RData
+R/_snaps/
+
+# Quarto
+.quarto/
+*_files/
+/trust-ai-code.html
+/_site/
+
+# Python
+__pycache__/
+.pytest_cache/

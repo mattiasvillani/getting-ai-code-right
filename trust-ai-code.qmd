@@ -1,0 +1,688 @@
+---
+title: "AI wrote it. It runs! Is it right?"
+subtitle: "Testing and understanding AI-written code in statistical research"
+author: "Mattias Villani"
+institute: "Department of Statistics, Stockholm University"
+format:
+  revealjs:
+    theme: simple
+    slide-number: true
+    transition: fade
+    navigation-mode: linear
+    center: false
+    width: 1280
+    height: 720
+    code-line-numbers: false
+    embed-resources: true
+    footer: "AI wrote it. It runs! Is it right?"
+    css: styles.css
+---
+
+## The problem {.medium}
+
+-   AI-written code **runs**, looks **plausible**, and is often **right**
+-   "Often" is not good enough for research code
+-   **We** are responsible for our research and theses, not the AI
+
+> Treat AI code like code from a **fast, confident, tireless collaborator** who sometimes makes things up.
+
+Our jobs partly shift:
+
+::: left-table
+| From                         | To                                      |
+|------------------------------|-----------------------------------------|
+| writing code                 | **planning/specifying** what it must do |
+| debugging by reading         | **verifying** by testing and inspection |
+| "it runs" counts as evidence | only **checks** count as evidence       |
+:::
+
+## Three ways to verify {.spaced}
+
+-   **1. Verify behaviour:** Does the code do the right thing?
+-   **2. Verify understanding:** Do I know *why* it is right?
+-   **3. Verify the process:** Could the AI have cut corners?
+
+# Part 1: Verify behaviour {background-color="#1f3a5f"}
+
+## What is a unit test?
+
+-   A few lines of code that run a **small piece** of your code and check the result against something you **know is right**
+-   **Rerun automatically**, after every change
+-   A failing test tells you **what** broke and **where**, right after you broke it
+-   Write **functions**, not long scripts (ask Claude to restructure them!)
+-   Unit tests are always good; for AI-written code they are **crucial**
+-   Claude can **run the tests itself** and see its own mistakes
+
+## Unit tests: a first example {.medium}
+
+::: panel-tabset
+### R
+
+``` r
+library(testthat)
+ols <- function(X, y) solve(crossprod(X), crossprod(X, y))   # function under test
+
+test_that("ols recovers the exact coefficients when there is no noise", {
+  X <- cbind(1, c(1, 2, 4, 7))
+  y <- X %*% c(2, -1)
+  expect_equal(as.numeric(ols(X, y)), c(2, -1))          # known answer
+})
+
+test_that("ols agrees with lm()", {
+  set.seed(1); X <- cbind(1, rnorm(50)); y <- rnorm(50)
+  expect_equal(as.numeric(ols(X, y)), unname(coef(lm(y ~ X - 1))))   # reference
+})
+
+test_that("ols fails loudly on a singular design", {
+  X <- cbind(1, 1:5, 2 * (1:5))                          # collinear columns
+  expect_error(ols(X, rnorm(5)))                         # should NOT be "fixed"
+})
+```
+
+```         
+[ FAIL 0 | WARN 0 | SKIP 0 | PASS 3 ]
+```
+
+### Julia
+
+``` julia
+using Test, LinearAlgebra, Random
+ols(X, y) = (X'X) \ (X'y)                               # function under test
+
+@testset "ols" begin
+    @testset "recovers the exact coefficients when there is no noise" begin
+        X = [ones(4) [1, 2, 4, 7]]
+        y = X * [2, -1]
+        @test ols(X, y) ≈ [2, -1]                       # known answer
+    end
+    @testset "agrees with a QR least-squares fit" begin
+        rng = Xoshiro(1); X = [ones(50) randn(rng, 50)]; y = randn(rng, 50)
+        @test ols(X, y) ≈ qr(X) \ y                     # reference
+    end
+    @testset "fails loudly on a singular design" begin
+        X = [ones(5) 1:5 2 .* (1:5)]                    # collinear columns
+        @test_throws SingularException ols(X, randn(5)) # should NOT be "fixed"
+    end
+end
+```
+
+```         
+Test Summary: | Pass  Total
+ols           |    3      3
+```
+
+### Python
+
+``` python
+import numpy as np, pytest
+def ols(X, y): return np.linalg.solve(X.T @ X, X.T @ y)       # function under test
+
+def test_exact_coefficients_without_noise():
+    X = np.column_stack([np.ones(4), [1, 2, 4, 7]])
+    y = X @ np.array([2, -1])
+    np.testing.assert_allclose(ols(X, y), [2, -1])            # known answer
+
+def test_agrees_with_lstsq():
+    rng = np.random.default_rng(1)
+    X = np.column_stack([np.ones(50), rng.standard_normal(50)]); y = rng.standard_normal(50)
+    np.testing.assert_allclose(ols(X, y), np.linalg.lstsq(X, y)[0])   # reference
+
+def test_singular_design_fails_loudly():
+    X = np.column_stack([np.ones(5), np.arange(1, 6), 2 * np.arange(1, 6)])  # collinear
+    with pytest.raises(np.linalg.LinAlgError):                # should NOT be "fixed"
+        ols(X, np.ones(5))
+```
+
+```         
+3 passed in 0.07s
+```
+:::
+
+## Running tests {.smaller}
+
+::: panel-tabset
+### R
+
+| Check | Code |
+|------------------------------------|------------------------------------|
+| equal up to a tolerance | `expect_equal(a, b, tolerance = 1e-8)` |
+| inequality (e.g. error below a threshold) | `expect_lt(a, b)`, `expect_gt(a, b)` |
+| a logical condition | `expect_true(all(eigen(S)$values > 0))` |
+| fails or warns when it should | `expect_error(f())`, `expect_warning(f())` |
+
+-   **One file:** `testthat::test_file("test-ols.R")`
+-   **A folder:** files named `test-*.R` in `tests/testthat/`, then `testthat::test_dir("tests/testthat")`
+-   **A package:** `usethis::use_testthat()` once, then `devtools::test()`
+
+### Julia
+
+| Check | Code |
+|------------------------------------|------------------------------------|
+| equal up to a tolerance | `@test a ≈ b`, or `@test isapprox(a, b; rtol = 1e-8)` |
+| inequality (e.g. error below a threshold) | `@test a < b` |
+| a logical condition | `@test isposdef(S)` |
+| fails or warns when it should | `@test_throws ErrorType f()`, `@test_warn "msg" f()` |
+
+-   **One file:** `julia test_ols.jl` (group tests with `@testset`)
+-   **A package:** tests go in `test/runtests.jl`, then `] test` in the REPL
+-   `Test` ships with Julia: nothing to install
+
+### Python
+
+| Check | Code |
+|------------------------------------|------------------------------------|
+| equal up to a tolerance | `np.testing.assert_allclose(a, b, rtol=1e-8)`, `a == pytest.approx(b)` |
+| inequality (e.g. error below a threshold) | `assert a < b` |
+| a logical condition | `assert np.all(np.linalg.eigvalsh(S) > 0)` |
+| fails or warns when it should | `with pytest.raises(ErrorType):`, `with pytest.warns(Warning):` |
+
+-   **One file:** `pytest test_ols.py`
+-   **A folder:** just `pytest`: it finds all `test_*.py` files and runs every `test_*` function
+-   `pytest -v` lists each test; `pytest -x` stops at the first failure
+:::
+
+Ask Claude: *"Write unit tests for `ols()`, show them to me before you implement, then run them."*
+
+## Tests encode *your* intent
+
+-   **Tests first:** you write/review the tests, the AI then implements
+-   Danger: AI-written tests that **mirror the implementation**
+    -   they check that the code does what the code does
+    -   AI may **adjust the test or the tolerance** instead of fixing the code
+-   Ask: *would this test fail if the code were wrong?*
+    -   Break the code (**mutation thinking**) and see if the tests notice
+
+::: notes
+Every example in this talk follows the same pattern: seed a bug, show that the test catches it, and show that the correct code passes.
+:::
+
+## A statistician's testing toolbox
+
+| Check | Catches |
+|------------------------------------|------------------------------------|
+| **Parameter recovery:** simulate from known θ, fit, compare | many wrong likelihoods/priors |
+| **Reference implementation** (trusted package or slow naive version) | wrong algorithms |
+| **Known special cases** (conjugate, closed form) | wrong limits |
+| **Properties** (densities integrate to 1, PSD covariances, symmetry) | broken invariants |
+| **Gradient vs finite differences** | wrong derivatives |
+| **Simulation-based calibration** | wrong posteriors, end to end |
+
+Real example: [the test suite of LogisticBetaDistribution.jl](https://github.com/compbayes/LogisticBetaDistribution.jl/blob/main/test/LogisticBetaDistribution.jl)
+
+## Example: Student-t regression {.smaller}
+
+**Model:** $y_i = \mathbf{x}_i^\top \boldsymbol\beta + \sigma \varepsilon_i$, $\;\varepsilon_i \overset{\text{iid}}{\sim} t_\nu$ ($\nu$ fixed), with unconstrained parameters $\boldsymbol\theta = (\boldsymbol\beta, \log\sigma)$ and residuals $r_i = (y_i - \mathbf{x}_i^\top\boldsymbol\beta)/\sigma$.
+
+**Log-likelihood:**
+
+$$
+\ell(\boldsymbol\theta) = n\left[\log\Gamma\!\left(\tfrac{\nu+1}{2}\right) - \log\Gamma\!\left(\tfrac{\nu}{2}\right) - \tfrac{1}{2}\log(\nu\pi) - \log\sigma\right] - \frac{\nu+1}{2}\sum_{i=1}^n \log\!\left(1 + \frac{r_i^2}{\nu}\right)
+$$
+
+**Gradient:**
+
+$$
+\frac{\partial \ell}{\partial \boldsymbol\beta} = \frac{1}{\sigma}\sum_{i=1}^n \frac{(\nu+1)\, r_i}{\nu + r_i^2}\,\mathbf{x}_i,
+\qquad
+\frac{\partial \ell}{\partial \log\sigma} = \sum_{i=1}^n \left[-1 + \frac{(\nu+1)\, r_i^2}{\nu + r_i^2}\right]
+$$
+
+**The seeded bug:** the derivative with respect to $\sigma$ instead of $\log \sigma$, i.e. a missing factor $\sigma$.
+
+## Example: gradient vs finite differences {.medium}
+
+Hand-derived gradient with **one seeded bug**, checked against finite differences:
+
+::: panel-tabset
+### R
+
+``` r
+g_logsig <- sum(-1 + (nu + 1) * r^2 / (nu + r^2))
+if (bug) g_logsig <- g_logsig / sigma   # derivative wrt sigma, not log sigma
+```
+
+``` r
+fd_grad <- function(f, theta) numDeriv::grad(f, theta)
+expect_lt(relerr(grad_loglik(theta, y, X, nu), fd_grad(f, theta)), 1e-6)
+```
+
+### Julia
+
+``` julia
+glogσ = sum(-1 .+ (ν + 1) .* r .^ 2 ./ (ν .+ r .^ 2))
+if bug glogσ /= σ end   # derivative wrt σ, not log σ
+```
+
+``` julia
+fd_grad(f, θ) = grad(central_fdm(5, 1), f, θ)[1]
+@test relerr(grad_loglik(θ, y, X, ν), fd_grad(f, θ)) < 1e-6
+```
+
+### Python
+
+``` python
+g_logsig = np.sum(-1 + (nu + 1) * r**2 / (nu + r**2))
+if bug: g_logsig /= sigma   # derivative wrt sigma, not log sigma
+```
+
+``` python
+fd_grad = lambda f, theta: numdifftools.Gradient(f)(theta)
+assert relerr(grad_loglik(theta, y, X, nu), fd_grad(f, theta)) < 1e-6
+```
+:::
+
+-   Relative error: correct gradient $< 10^{-9}$, buggy gradient $\approx 0.2$
+-   At $\log\sigma = 0$ we have $\sigma = 1$, so the bug is **invisible**: test at random, generic parameter values
+-   Also test the **log-likelihood itself** against an independent implementation: gradient and finite differences can agree on the wrong function
+
+## Testing Monte Carlo code
+
+-   **Fixed seed** = regression test only (detects *change*, not *errors*)
+-   Make "close enough" a **z-test** with a known false-alarm rate
+    -   $|\hat\mu - \mu| / \text{MCSE} < k$, with $k \approx 5$–$6$
+    -   choose $N$ from the **smallest bug you care about**, of size $\delta$: $N \approx (k\sigma/\delta)^2$
+-   MCSE for MCMC: $\sigma / \sqrt{\text{ESS}}$, using the effective sample size
+-   Many tests ⇒ strict per-test threshold, or a two-stage rerun
+
+## Testing MCMC {.smaller}
+
+Key identity: the joint distribution of parameters and data factorises in two ways,
+
+$$
+p(\theta, y) \;=\; \underbrace{p(\theta)\, p(y \mid \theta)}_{\text{prior, then data: easy to simulate}} \;=\; \underbrace{p(y)\, p(\theta \mid y)}_{\text{data, then posterior: what MCMC targets}}
+$$
+
+So if $\tilde\theta \sim p(\theta)$ and $\tilde y \sim p(y \mid \tilde\theta)$, then $\tilde\theta$ is an **exact draw from the posterior** $p(\theta \mid \tilde y)$.
+
+| Test | Simulate exactly | Run your code | Check | What it tests |
+|---------------|---------------|---------------|---------------|---------------|
+| **One-step invariance** | $x^{(1)}, \ldots, x^{(N)} \overset{\text{iid}}{\sim} \pi$ | **one** kernel step per $x^{(i)}$ | output $\sim \pi$ (KS) | a single kernel |
+| **Getting it right** (Geweke, 2004) | $\theta \sim p(\theta)$, $y \sim p(y \mid \theta)$ | a chain alternating sampler and data simulator | same joint $p(\theta, y)$ | sampler, likelihood and prior code **together** |
+| **Simulation-based calibration** (Talts et al., 2018) | $\tilde\theta \sim p(\theta)$, $\tilde y \sim p(y \mid \tilde\theta)$ | the **full** sampler on $\tilde y$, $R$ times | rank of $\tilde\theta$ uniform; coverage nominal | the **whole pipeline** |
+
+## Example: one-step invariance test {.medium}
+
+::: panel-tabset
+### R
+
+``` r
+mh_step <- function(x, logp, sigma, proposal_ratio = TRUE) {
+  xp <- x * exp(sigma * rnorm(length(x)))        # random walk on log x
+  log_alpha <- logp(xp) - logp(x)
+  if (proposal_ratio) log_alpha <- log_alpha + log(xp) - log(x)  # log proposal ratio: log(x'/x)
+  ifelse(log(runif(length(x))) < log_alpha, xp, x)
+}
+```
+
+### Julia
+
+``` julia
+function mh_step(rng, x, logp, σ; proposal_ratio = true)
+    xp = x * exp(σ * randn(rng))                 # random walk on log x
+    logα = logp(xp) - logp(x)
+    if proposal_ratio logα += log(xp) - log(x) end     # log proposal ratio: log(x'/x)
+    return log(rand(rng)) < logα ? xp : x
+end
+```
+
+### Python
+
+``` python
+def mh_step(rng, x, logp, sigma, proposal_ratio=True):
+    xp = x * np.exp(sigma * rng.standard_normal())   # random walk on log x
+    log_alpha = logp(xp) - logp(x)
+    if proposal_ratio:
+        log_alpha += np.log(xp) - np.log(x)          # log proposal ratio: log(x'/x)
+    return xp if np.log(rng.uniform()) < log_alpha else x
+```
+:::
+
+Target $\pi$ = Gamma(3, 1): draw $N = 100\,000$ exact samples, take **one** step from each, KS test of the output against $\pi$.
+
+| Kernel                | KS p-value | mean of output (truth: 3) |
+|-----------------------|------------|---------------------------|
+| correct               | 0.36       | 2.99                      |
+| **no proposal ratio** | **≈ 0**    | **2.68**                  |
+
+-   Asymmetric proposal: don't forget the proposal ratio $q(x \mid x') / q(x' \mid x)$
+-   Without it the chain targets Gamma(2, 1): **one step** already drifts towards it
+
+::: notes
+Numbers from R/test-invariance.R (seed 2026). If pi were your posterior, the buggy sampler would converge to a posterior mean of 2 instead of 3, without any error message.
+:::
+
+# Part 2: Verify understanding {background-color="#1f3a5f"}
+
+## Tests are not enough: read the code
+
+Ask Claude for help **understanding** what it wrote:
+
+-   A **plain-language walkthrough** of the algorithm, then compare with your own understanding
+-   A **map from equations to code lines** ("which line implements Eq. 3?")
+-   A list of the **assumptions** it made: input dimensions, parameterisations (sd or variance? rate or scale?), and edge cases (zeros, `NA`s, singular matrices)
+-   **Explain the diff**, not just produce it; keep changes small and reviewable
+-   A **fresh session as adversarial reviewer** ("find bugs, don't be polite")
+
+## Readable code is verifiable code
+
+-   You can only verify what you can **read**, and AI makes it cheap to write code nobody reads
+-   Ask Claude for code that **looks like the paper**:
+    -   variable names from the **paper's notation** (θ, Σ, ℓ), not `tmp2`
+    -   one short function per **equation or algorithm step**, with the equation number in a comment
+    -   **no clever tricks** or premature optimisation
+-   Need speed? Keep the readable version as the **reference implementation** and test the fast one against it
+
+## Example: Newton's method for the MLE {.medium}
+
+$$
+\theta_{k+1} = \theta_k - \left[\nabla^2 \ell(\theta_k)\right]^{-1} \nabla \ell(\theta_k),
+\qquad \text{stop when } \lVert \theta_{k+1} - \theta_k \rVert < \varepsilon
+$$
+
+:::::: columns
+::: {.column width="46%"}
+**C++ (Eigen)**
+
+``` cpp
+using Fn = std::function<VectorXd(const VectorXd&)>;
+using Hn = std::function<MatrixXd(const VectorXd&)>;
+
+VectorXd newton(Fn grad, Hn hess, VectorXd theta,
+                double eps = 1e-8, int maxiter = 100) {
+  for (int k = 0; k < maxiter; ++k) {
+    VectorXd step =
+      hess(theta).partialPivLu().solve(grad(theta));
+    theta -= step;
+    if (step.norm() < eps) return theta;
+  }
+  throw std::runtime_error("Newton did not converge");
+}
+```
+:::
+
+:::: {.column width="54%"}
+::: panel-tabset
+### R
+
+``` r
+newton <- function(grad, hess, theta,
+                   eps = 1e-8, maxiter = 100) {
+  for (k in 1:maxiter) {
+    theta_new <- theta - solve(hess(theta), grad(theta))
+    if (norm(theta_new - theta, "2") < eps) return(theta_new)
+    theta <- theta_new
+  }
+  stop("Newton did not converge")
+}
+```
+
+### Julia
+
+``` julia
+function newton(∇ℓ, ∇²ℓ, θ₀; ε = 1e-8, maxiter = 100)
+    θₖ = θ₀
+    for k in 1:maxiter
+        θₖ₊₁ = θₖ - ∇²ℓ(θₖ) \ ∇ℓ(θₖ)
+        if norm(θₖ₊₁ - θₖ) < ε return θₖ₊₁ end
+        θₖ = θₖ₊₁
+    end
+    error("Newton did not converge")
+end
+```
+
+### Python
+
+``` python
+from numpy.linalg import solve, norm
+
+def newton(grad, hess, theta, eps=1e-8, maxiter=100):
+    for k in range(maxiter):
+        theta_new = theta - solve(hess(theta), grad(theta))
+        if norm(theta_new - theta) < eps: return theta_new
+        theta = theta_new
+    raise RuntimeError("Newton did not converge")
+```
+:::
+::::
+::::::
+
+## Flowcharts on demand
+
+Ask: *"Draw a Mermaid flowchart of one Metropolis step."*
+
+```{mermaid}
+flowchart LR
+    A["current x"] --> B["propose<br/>x' = x·exp(σz)"]
+    B --> C["log α =<br/>log p(x') − log p(x)"]
+    C --> D["add<br/>log x' − log x<br/>(proposal ratio)"]
+    D --> E{"log u < log α ?"}
+    E -- yes --> F["move to x'"]
+    E -- no --> G["stay at x"]
+```
+
+# Part 3: Verify the process {background-color="#1f3a5f"}
+
+## Beware of silent numerical fixes {.medium}
+
+When code breaks numerically, AI tends to **patch the symptom** rather than ask why:
+
+-   Singular X'X → add λI "for numerical stability" (now it is **ridge regression**)
+-   `log(0)` → `log(p + 1e-10)`; `NaN` → clamp into a "safe" range (`pmax(x, eps)`), or wrap in `try/catch`
+-   Covariance not positive definite → add **jitter** to the diagonal
+
+Example: intercept **plus all K dummies** (the dummy-variable trap)
+
+::: panel-tabset
+### R
+
+``` r
+X <- cbind(1, model.matrix(~ group - 1))        # intercept + all K dummies
+# beta <- solve(crossprod(X), crossprod(X, y))  # fails: singular matrix
+beta <- solve(crossprod(X) + 1e-6 * diag(ncol(X)), crossprod(X, y))   # the "fix"
+```
+
+### Julia
+
+``` julia
+X = [ones(n) (group .== (1:K)')]                # intercept + all K dummies
+# β = (X'X) \ (X'y)                             # fails: singular matrix
+β = (X'X + 1e-6I) \ (X'y)                       # the "fix"
+```
+
+### Python
+
+``` python
+X = np.column_stack([np.ones(n), np.eye(K)[group]])   # intercept + all K dummies
+# beta = np.linalg.solve(X.T @ X, X.T @ y)            # fails: singular matrix
+beta = np.linalg.solve(X.T @ X + 1e-6 * np.eye(K + 1), X.T @ y)   # the "fix"
+```
+:::
+
+## The error *was* the message
+
+-   Patched code **runs**, and the fitted values even look fine
+-   But coeffs are **not identified**: tiny λ silently picks one arbitrary solution
+-   The singular matrix was a **symptom of a modelling bug**: use K − 1 dummies, or drop the intercept
+-   Every offset, jitter or clamp is *your* **modelling decision**
+
+::: callout-tip
+Put it in `CLAUDE.md`: *"Never add offsets, jitter, clamping or regularisation to make code run. Stop and report the numerical problem instead."* Then **search the diff** for `1e-`, `eps`, `+ λI`, `try`.
+:::
+
+::: notes
+Tell your own example here if you have one. The AI did not hide it maliciously; it is trained to make code run. The fix is to make "runs" not the goal.
+:::
+
+## Reproducing papers
+
+Reproduce the tables of the paper that proposes the algorithm, but **hold one back**:
+
+| Split | Role | Claude sees it? |
+|----|----|----|
+| Tables 1, 2 | "training/validation": iterate until they match | yes |
+| **Table 3** | **test set: run once, by you** | **no** |
+
+-   Hide it **physically** (redacted paper, numbers outside the project)
+-   Fix the tolerances **before** you run it
+-   Caveats: the paper's numbers are noisy too, and the paper's code can be wrong!
+-   Chib's estimator example
+
+## A diff shows what the AI *really* did
+
+Commit message: *"Fix failing tests"*
+
+``` diff
+ # ols.R
+-ols <- function(X, y) solve(crossprod(X), crossprod(X, y))
++ols <- function(X, y) solve(crossprod(X) + 1e-6 * diag(ncol(X)), crossprod(X, y))
+
+ # test-gradient.R
+-  expect_lt(relerr(grad_loglik(theta, y, X, nu), gfd), 1e-6)
++  expect_lt(relerr(grad_loglik(theta, y, X, nu), gfd), 1e-1)
+```
+
+-   Two silent changes: a **ridge offset** and a **100 000× looser tolerance**
+-   Each is one line in a large session, easy to miss in a chat, **impossible to miss in a diff**
+-   Small commits ⇒ small diffs ⇒ diffs you actually read
+
+## GitHub Actions: all tests, on every push {.medium}
+
+A file `.github/workflows/tests.yml` in the project:
+
+::: panel-tabset
+### R
+
+``` yaml
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+      - run: Rscript -e 'install.packages(c("testthat", "numDeriv", "withr"))'
+      - run: Rscript -e 'testthat::test_dir("R", stop_on_failure = TRUE)'
+```
+
+### Julia
+
+``` yaml
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+      - run: julia --project=julia -e 'using Pkg; Pkg.instantiate()'
+      - run: for f in julia/*test*.jl; do julia --project=julia "$f" || exit 1; done
+```
+
+### Python
+
+``` yaml
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r python/requirements.txt
+      - run: pytest python
+```
+:::
+
+-   Every push gets a ✅ or ❌, on a **clean machine**: no "works on my laptop"
+-   An objective judge the AI cannot talk its way past (but **it can edit the tests**: read those diffs!)
+-   Claude can write this file for you; ask it to **explain each line**
+
+## Code coverage: which lines did the tests run? {.medium}
+
+::: panel-tabset
+### R
+
+``` r
+library(covr)
+cov <- file_coverage("ols.R", "test-ols.R")   # or package_coverage() for a package
+cov            # percentage per file
+report(cov)    # interactive HTML: untested lines in red
+```
+
+### Julia
+
+``` julia
+# for a package: line coverage while running its tests
+using Pkg
+Pkg.test("MyPackage"; coverage = true)
+# then summarise the .cov files with Coverage.jl (or upload to Codecov)
+```
+
+### Python
+
+``` bash
+pip install pytest-cov
+pytest --cov=mymodule --cov-report=term-missing   # lists the untested line numbers
+```
+:::
+
+-   In GitHub Actions, upload to **Codecov**: every PR shows which new lines no test touches
+-   Great for AI code: it finds the **branches nobody tested** (the `if (singular)` fallback, the edge cases)
+
+::: callout-warning
+100% coverage ≠ correct. A line that **runs** is not a line that is **checked**. Coverage finds code with *no* tests; seeding bugs finds tests with *no teeth*.
+:::
+
+## The AI opens a PR, you review it {.medium}
+
+```{mermaid}
+flowchart LR
+    A["You:<br/>spec + tests"] --> B["AI:<br/>branch + commits"]
+    B --> C["AI opens<br/>pull request"]
+    C --> D["GitHub Actions:<br/>tests + coverage"]
+    C --> E["AI reviewer<br/>(fresh session)"]
+    D --> F{"You review<br/>the diff"}
+    E --> F
+    F -- approve --> G["merge<br/>into main"]
+    F -- request changes --> B
+```
+
+-   Claude Code can create the branch, commit and open the PR: [live example](https://github.com/compbayes/LogisticBetaDistribution.jl/pull/1)
+-   A **second, fresh AI session** reviews it: no memory of the reasoning, so it is not defending its own work
+-   **Branch protection** on GitHub: no merge into `main` unless tests pass **and** a human approves
+-   The AI reviewer's comments are **input, not a verdict**: you merge
+
+## Process guardrails
+
+-   **Git:** small commits on a branch, review every diff, merge through a PR
+-   **Plan first:** have Claude propose the approach before writing code
+-   **`CLAUDE.md`:** project conventions, how to run tests, what "done" means
+-   **GitHub Actions:** tests (and coverage) on every push, an objective judge that is not the AI
+-   **Reproducibility:** fixed seeds, pinned environments
+-   **Scale scrutiny to the stakes:** plotting code gets a glance; the core estimator gets full verification
+
+## Pitfalls to remember
+
+1.  Tests that **mirror the implementation**
+2.  **Tolerances loosened** until the test passes
+3.  Testing only at **nice values** (σ = 1, θ = 0)
+4.  Letting the AI **see the test set**
+5.  Trusting **fixed-seed** numbers as correctness
+6.  **Memorized** results from well-known papers
+7.  Silent **numerical "fixes"** (offsets, jitter, clamping) that hide a modelling bug
+
+## Checklist
+
+-   [ ] Do I have tests that **I** specified, not just ones the AI wrote?
+-   [ ] Would each test **fail** if the code were wrong? (seed a bug)
+-   [ ] Are tolerances **set in advance**, with a known false-alarm rate?
+-   [ ] Do tests use **generic** parameter values?
+-   [ ] Is there a **held-out** check the AI has not seen?
+-   [ ] Can I **explain** every important line myself?
+-   [ ] Did the AI add any **offsets, jitter or clamping** I did not ask for?
+-   [ ] Do all tests run **automatically** on every push, and did I **read the diff**?
+

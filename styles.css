@@ -1,0 +1,12 @@
+.reveal h1, .reveal h2 { color: #1f3a5f; }
+.reveal section.has-dark-background h1,
+.reveal section.has-dark-background h2 { color: #ffffff; }
+.reveal table { font-size: 0.7em; }
+.reveal pre code { font-size: 0.62em; }
+.reveal blockquote { width: 90%; font-style: normal; }
+.reveal .footer { font-size: 0.5em; }
+.reveal .panel-tabset table,
+.reveal .left-table table { margin-left: 0; margin-right: auto; }
+.reveal section.spaced ul { margin-top: 1.5em; }
+.reveal section.spaced li { margin-bottom: 2em; font-size: 1.15em; }
+.reveal .slides section.medium { font-size: 0.8em; }
