@@ -14,8 +14,10 @@ format:
     height: 720
     code-line-numbers: false
     embed-resources: true
-    footer: "AI wrote it. It runs! Is it right?"
+    footer: 'AI wrote it. It runs! Is it right? <a href="https://github.com/mattiasvillani/getting-ai-code-right" class="gh-link" title="Slides and code on GitHub" aria-label="GitHub repository for this talk"></a>'
     css: styles.css
+bibliography: references.bib
+link-citations: true
 ---
 
 ## The problem {.medium}
@@ -271,16 +273,16 @@ assert relerr(grad_loglik(theta, y, X, nu), fd_grad(f, theta)) < 1e-6
 -   At $\log\sigma = 0$ we have $\sigma = 1$, so the bug is **invisible**: test at random, generic parameter values
 -   Also test the **log-likelihood itself** against an independent implementation: gradient and finite differences can agree on the wrong function
 
-## Testing Monte Carlo code
+## Testing Monte Carlo code {.medium}
 
 -   **Fixed seed** = regression test only (detects *change*, not *errors*)
 -   Make "close enough" a **z-test** with a known false-alarm rate
-    -   $|\hat\mu - \mu| / \text{MCSE} < k$, with $k \approx 5$–$6$
-    -   choose $N$ from the **smallest bug you care about**, of size $\delta$: $N \approx (k\sigma/\delta)^2$
--   MCSE for MCMC: $\sigma / \sqrt{\text{ESS}}$, using the effective sample size
+    -   $|\hat\mu - \mu| / \text{MCSE} < k$, with $k \approx 5$–$6$, where $\hat\mu$ is the mean of $N$ draws and
+        $$\text{MCSE} = \begin{cases} \sigma/\sqrt{N} & \text{plain Monte Carlo} \\ \sigma/\sqrt{\text{ESS}} & \text{MCMC, effective sample size} \end{cases}$$
+    -   choose $N$ from the **smallest bug you care about**, of size $\delta$: $N \approx \big((k+z_{1-\beta})\,\sigma/\delta\big)^2$ for power $1-\beta$ (ESS for MCMC)
 -   Many tests ⇒ strict per-test threshold, or a two-stage rerun
 
-## Testing MCMC {.smaller}
+## Testing MCMC {.smaller .roomy-table}
 
 Key identity: the joint distribution of parameters and data factorises in two ways,
 
@@ -292,56 +294,57 @@ So if $\tilde\theta \sim p(\theta)$ and $\tilde y \sim p(y \mid \tilde\theta)$, 
 
 | Test | Simulate exactly | Run your code | Check | What it tests |
 |---------------|---------------|---------------|---------------|---------------|
-| **One-step invariance** | $x^{(1)}, \ldots, x^{(N)} \overset{\text{iid}}{\sim} \pi$ | **one** kernel step per $x^{(i)}$ | output $\sim \pi$ (KS) | a single kernel |
-| **Getting it right** (Geweke, 2004) | $\theta \sim p(\theta)$, $y \sim p(y \mid \theta)$ | a chain alternating sampler and data simulator | same joint $p(\theta, y)$ | sampler, likelihood and prior code **together** |
-| **Simulation-based calibration** (Talts et al., 2018) | $\tilde\theta \sim p(\theta)$, $\tilde y \sim p(y \mid \tilde\theta)$ | the **full** sampler on $\tilde y$, $R$ times | rank of $\tilde\theta$ uniform; coverage nominal | the **whole pipeline** |
+| **One-step invariance** | $\theta^{(1)}, \ldots, \theta^{(N)} \overset{\text{iid}}{\sim} \pi$ | **one** kernel step per $\theta^{(i)}$ | output $\sim \pi$ (KS-test) | a single kernel |
+| **Getting it right** [@geweke2004] | $\theta \sim p(\theta)$, $y \sim p(y \mid \theta)$ | a chain alternating sampler and data simulator | same joint $p(\theta, y)$ | sampler, likelihood and prior code **together** |
+| **Simulation-based calibration** [@talts2018] | $\tilde\theta \sim p(\theta)$, $\tilde y \sim p(y \mid \tilde\theta)$ | the **full** sampler on $\tilde y$, $R$ times | rank of $\tilde\theta$ uniform; coverage nominal | the **whole pipeline** |
 
 ## Example: one-step invariance test {.medium}
+
+Proposal: $\theta' = \theta\, e^{\sigma z}$, $z \sim N(0,1)$ $\;\Rightarrow\;$ proposal ratio $q(\theta \mid \theta') / q(\theta' \mid \theta) = \theta'/\theta$
 
 ::: panel-tabset
 ### R
 
 ``` r
-mh_step <- function(x, logp, sigma, proposal_ratio = TRUE) {
-  xp <- x * exp(sigma * rnorm(length(x)))        # random walk on log x
-  log_alpha <- logp(xp) - logp(x)
-  if (proposal_ratio) log_alpha <- log_alpha + log(xp) - log(x)  # log proposal ratio: log(x'/x)
-  ifelse(log(runif(length(x))) < log_alpha, xp, x)
+mh_step <- function(theta, logp, sigma, proposal_ratio = TRUE) {
+  theta_p <- theta * exp(sigma * rnorm(length(theta)))        # random walk on log theta
+  log_alpha <- logp(theta_p) - logp(theta)
+  if (proposal_ratio) log_alpha <- log_alpha + log(theta_p) - log(theta)  # log proposal ratio: log(theta'/theta)
+  ifelse(log(runif(length(theta))) < log_alpha, theta_p, theta)
 }
 ```
 
 ### Julia
 
 ``` julia
-function mh_step(rng, x, logp, σ; proposal_ratio = true)
-    xp = x * exp(σ * randn(rng))                 # random walk on log x
-    logα = logp(xp) - logp(x)
-    if proposal_ratio logα += log(xp) - log(x) end     # log proposal ratio: log(x'/x)
-    return log(rand(rng)) < logα ? xp : x
+function mh_step(rng, θ, logp, σ; proposal_ratio = true)
+    θp = θ * exp(σ * randn(rng))                 # random walk on log θ
+    logα = logp(θp) - logp(θ)
+    if proposal_ratio logα += log(θp) - log(θ) end     # log proposal ratio: log(θ'/θ)
+    return log(rand(rng)) < logα ? θp : θ
 end
 ```
 
 ### Python
 
 ``` python
-def mh_step(rng, x, logp, sigma, proposal_ratio=True):
-    xp = x * np.exp(sigma * rng.standard_normal())   # random walk on log x
-    log_alpha = logp(xp) - logp(x)
+def mh_step(rng, theta, logp, sigma, proposal_ratio=True):
+    theta_p = theta * np.exp(sigma * rng.standard_normal())   # random walk on log theta
+    log_alpha = logp(theta_p) - logp(theta)
     if proposal_ratio:
-        log_alpha += np.log(xp) - np.log(x)          # log proposal ratio: log(x'/x)
-    return xp if np.log(rng.uniform()) < log_alpha else x
+        log_alpha += np.log(theta_p) - np.log(theta)          # log proposal ratio: log(theta'/theta)
+    return theta_p if np.log(rng.uniform()) < log_alpha else theta
 ```
 :::
 
-Target $\pi$ = Gamma(3, 1): draw $N = 100\,000$ exact samples, take **one** step from each, KS test of the output against $\pi$.
+Target $\pi(\theta)$ = Gamma(3, 1), a stand-in posterior: $N = 100\,000$ exact draws, **one** step each, KS-test against $\pi$.
 
-| Kernel                | KS p-value | mean of output (truth: 3) |
+| Kernel                | KS-test p-value | mean of output (truth: 3) |
 |-----------------------|------------|---------------------------|
 | correct               | 0.36       | 2.99                      |
 | **no proposal ratio** | **≈ 0**    | **2.68**                  |
 
--   Asymmetric proposal: don't forget the proposal ratio $q(x \mid x') / q(x' \mid x)$
--   Without it the chain targets Gamma(2, 1): **one step** already drifts towards it
+-   KS-test: $D_N = \sup_\theta |\hat F_N(\theta) - F(\theta)|$, the largest gap between the empirical CDF of the output and the CDF of $\pi$
 
 # Part 2: Verify understanding {background-color="#1f3a5f"}
 
@@ -444,12 +447,12 @@ Ask: *"Draw a Mermaid flowchart of one Metropolis step."*
 
 ```{mermaid}
 flowchart LR
-    A["current x"] --> B["propose<br/>x' = x·exp(σz)"]
-    B --> C["log α =<br/>log p(x') − log p(x)"]
-    C --> D["add<br/>log x' − log x<br/>(proposal ratio)"]
+    A["current θ"] --> B["propose<br/>θ' = θ·exp(σz)"]
+    B --> C["log α =<br/>log p(θ') − log p(θ)"]
+    C --> D["add<br/>log θ' − log θ<br/>(proposal ratio)"]
     D --> E{"log u < log α ?"}
-    E -- yes --> F["move to x'"]
-    E -- no --> G["stay at x"]
+    E -- yes --> F["move to θ'"]
+    E -- no --> G["stay at θ"]
 ```
 
 # Part 3: Verify the process {background-color="#1f3a5f"}
@@ -673,3 +676,7 @@ flowchart LR
 -   [ ] Did the AI add any **offsets, jitter or clamping** I did not ask for?
 -   [ ] Do all tests run **automatically** on every push, and did I **read the diff**?
 
+## References
+
+::: {#refs}
+:::
