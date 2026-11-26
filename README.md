@@ -3,9 +3,9 @@
 *Testing and understanding AI-written code in statistical research.*
 Slides and runnable examples for a talk at the Department of Statistics, Stockholm University, November 2026.
 
-[![tests](https://github.com/mattiasvillani/trust-ai-code/actions/workflows/tests.yml/badge.svg)](https://github.com/mattiasvillani/trust-ai-code/actions/workflows/tests.yml)
+[![tests](https://github.com/mattiasvillani/getting-ai-code-right/actions/workflows/tests.yml/badge.svg)](https://github.com/mattiasvillani/getting-ai-code-right/actions/workflows/tests.yml)
 
-**Slides:** <https://mattiasvillani.com/trust-ai-code/>
+**Slides:** <https://mattiasvillani.com/getting-ai-code-right/>
 
 ## Contents
 
