@@ -192,10 +192,6 @@ Ask Claude: *"Write unit tests for `ols()`, show them to me before you implement
 -   Ask: *would this test fail if the code were wrong?*
     -   Break the code (**mutation thinking**) and see if the tests notice
 
-::: notes
-Every example in this talk follows the same pattern: seed a bug, show that the test catches it, and show that the correct code passes.
-:::
-
 ## A statistician's testing toolbox
 
 | Check | Catches |
@@ -346,10 +342,6 @@ Target $\pi$ = Gamma(3, 1): draw $N = 100\,000$ exact samples, take **one** step
 
 -   Asymmetric proposal: don't forget the proposal ratio $q(x \mid x') / q(x' \mid x)$
 -   Without it the chain targets Gamma(2, 1): **one step** already drifts towards it
-
-::: notes
-Numbers from R/test-invariance.R (seed 2026). If pi were your posterior, the buggy sampler would converge to a posterior mean of 2 instead of 3, without any error message.
-:::
 
 # Part 2: Verify understanding {background-color="#1f3a5f"}
 
@@ -509,10 +501,6 @@ beta = np.linalg.solve(X.T @ X + 1e-6 * np.eye(K + 1), X.T @ y)   # the "fix"
 Put it in `CLAUDE.md`: *"Never add offsets, jitter, clamping or regularisation to make code run. Stop and report the numerical problem instead."* Then **search the diff** for `1e-`, `eps`, `+ λI`, `try`.
 :::
 
-::: notes
-Tell your own example here if you have one. The AI did not hide it maliciously; it is trained to make code run. The fix is to make "runs" not the goal.
-:::
-
 ## Reproducing papers
 
 Reproduce the tables of the paper that proposes the algorithm, but **hold one back**:
@@ -525,7 +513,6 @@ Reproduce the tables of the paper that proposes the algorithm, but **hold one ba
 -   Hide it **physically** (redacted paper, numbers outside the project)
 -   Fix the tolerances **before** you run it
 -   Caveats: the paper's numbers are noisy too, and the paper's code can be wrong!
--   Chib's estimator example
 
 ## A diff shows what the AI *really* did
 
