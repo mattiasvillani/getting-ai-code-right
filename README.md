@@ -5,7 +5,7 @@ Slides and runnable examples for a talk at the Department of Statistics, Stockho
 
 [![tests](https://github.com/mattiasvillani/trust-ai-code/actions/workflows/tests.yml/badge.svg)](https://github.com/mattiasvillani/trust-ai-code/actions/workflows/tests.yml)
 
-**Slides:** <https://mattiasvillani.github.io/trust-ai-code/>
+**Slides:** <https://mattiasvillani.com/trust-ai-code/>
 
 ## Contents
 
