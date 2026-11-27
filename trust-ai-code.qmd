@@ -60,33 +60,6 @@ Our jobs partly shift:
 Click the GitHub logo at the bottom to get the code for this talk.
 
 ::: panel-tabset
-### R
-
-``` r
-library(testthat)
-ols <- function(X, y) solve(crossprod(X), crossprod(X, y))   # function under test
-
-test_that("ols recovers the exact coefficients when there is no noise", {
-  X <- cbind(1, c(1, 2, 4, 7))
-  y <- X %*% c(2, -1)
-  expect_equal(as.numeric(ols(X, y)), c(2, -1))          # known answer
-})
-
-test_that("ols agrees with lm()", {
-  set.seed(1); X <- cbind(1, rnorm(50)); y <- rnorm(50)
-  expect_equal(as.numeric(ols(X, y)), unname(coef(lm(y ~ X - 1))))   # reference
-})
-
-test_that("ols fails loudly on a singular design", {
-  X <- cbind(1, 1:5, 2 * (1:5))                          # collinear columns
-  expect_error(ols(X, rnorm(5)))                         # should NOT be "fixed"
-})
-```
-
-```         
-[ FAIL 0 | WARN 0 | SKIP 0 | PASS 3 ]
-```
-
 ### Julia
 
 ``` julia
@@ -115,6 +88,33 @@ Test Summary: | Pass  Total
 ols           |    3      3
 ```
 
+### R
+
+``` r
+library(testthat)
+ols <- function(X, y) solve(crossprod(X), crossprod(X, y))   # function under test
+
+test_that("ols recovers the exact coefficients when there is no noise", {
+  X <- cbind(1, c(1, 2, 4, 7))
+  y <- X %*% c(2, -1)
+  expect_equal(as.numeric(ols(X, y)), c(2, -1))          # known answer
+})
+
+test_that("ols agrees with lm()", {
+  set.seed(1); X <- cbind(1, rnorm(50)); y <- rnorm(50)
+  expect_equal(as.numeric(ols(X, y)), unname(coef(lm(y ~ X - 1))))   # reference
+})
+
+test_that("ols fails loudly on a singular design", {
+  X <- cbind(1, 1:5, 2 * (1:5))                          # collinear columns
+  expect_error(ols(X, rnorm(5)))                         # should NOT be "fixed"
+})
+```
+
+```         
+[ FAIL 0 | WARN 0 | SKIP 0 | PASS 3 ]
+```
+
 ### Python
 
 ``` python
@@ -140,24 +140,12 @@ def test_singular_design_fails_loudly():
 ```         
 3 passed in 0.07s
 ```
+
 :::
 
 ## Running tests {.smaller}
 
 ::: panel-tabset
-### R
-
-| Check | Code |
-|------------------------------------|------------------------------------|
-| equal up to a tolerance | `expect_equal(a, b, tolerance = 1e-8)` |
-| inequality (e.g. error below a threshold) | `expect_lt(a, b)`, `expect_gt(a, b)` |
-| a logical condition | `expect_true(all(eigen(S)$values > 0))` |
-| fails or warns when it should | `expect_error(f())`, `expect_warning(f())` |
-
--   **One file:** `testthat::test_file("test-ols.R")`
--   **A folder:** files named `test-*.R` in `tests/testthat/`, then `testthat::test_dir("tests/testthat")`
--   **A package:** `usethis::use_testthat()` once, then `devtools::test()`
-
 ### Julia
 
 | Check | Code |
@@ -171,6 +159,19 @@ def test_singular_design_fails_loudly():
 -   **A package:** tests go in `test/runtests.jl`, then `] test` in the REPL
 -   `Test` ships with Julia: nothing to install
 
+### R
+
+| Check | Code |
+|------------------------------------|------------------------------------|
+| equal up to a tolerance | `expect_equal(a, b, tolerance = 1e-8)` |
+| inequality (e.g. error below a threshold) | `expect_lt(a, b)`, `expect_gt(a, b)` |
+| a logical condition | `expect_true(all(eigen(S)$values > 0))` |
+| fails or warns when it should | `expect_error(f())`, `expect_warning(f())` |
+
+-   **One file:** `testthat::test_file("test-ols.R")`
+-   **A folder:** files named `test-*.R` in `tests/testthat/`, then `testthat::test_dir("tests/testthat")`
+-   **A package:** `usethis::use_testthat()` once, then `devtools::test()`
+
 ### Python
 
 | Check | Code |
@@ -183,6 +184,7 @@ def test_singular_design_fails_loudly():
 -   **One file:** `pytest test_ols.py`
 -   **A folder:** just `pytest`: it finds all `test_*.py` files and runs every `test_*` function
 -   `pytest -v` lists each test; `pytest -x` stops at the first failure
+
 :::
 
 Ask Claude: *"Write unit tests for `ols()`, show them to me before you implement, then run them."*
@@ -234,18 +236,6 @@ $$
 Hand-derived gradient with **one seeded bug**, checked against finite differences:
 
 ::: panel-tabset
-### R
-
-``` r
-g_logsig <- sum(-1 + (nu + 1) * r^2 / (nu + r^2))
-if (bug) g_logsig <- g_logsig / sigma   # derivative wrt sigma, not log sigma
-```
-
-``` r
-fd_grad <- function(f, theta) numDeriv::grad(f, theta)
-expect_lt(relerr(grad_loglik(theta, y, X, nu), fd_grad(f, theta)), 1e-6)
-```
-
 ### Julia
 
 ``` julia
@@ -256,6 +246,18 @@ if bug glogσ /= σ end   # derivative wrt σ, not log σ
 ``` julia
 fd_grad(f, θ) = grad(central_fdm(5, 1), f, θ)[1]
 @test relerr(grad_loglik(θ, y, X, ν), fd_grad(f, θ)) < 1e-6
+```
+
+### R
+
+``` r
+g_logsig <- sum(-1 + (nu + 1) * r^2 / (nu + r^2))
+if (bug) g_logsig <- g_logsig / sigma   # derivative wrt sigma, not log sigma
+```
+
+``` r
+fd_grad <- function(f, theta) numDeriv::grad(f, theta)
+expect_lt(relerr(grad_loglik(theta, y, X, nu), fd_grad(f, theta)), 1e-6)
 ```
 
 ### Python
@@ -269,6 +271,7 @@ if bug: g_logsig /= sigma   # derivative wrt sigma, not log sigma
 fd_grad = lambda f, theta: numdifftools.Gradient(f)(theta)
 assert relerr(grad_loglik(theta, y, X, nu), fd_grad(f, theta)) < 1e-6
 ```
+
 :::
 
 -   Relative error: correct gradient $< 10^{-9}$, buggy gradient $\approx 0.2$
@@ -305,17 +308,6 @@ So if $\tilde\theta \sim p(\theta)$ and $\tilde y \sim p(y \mid \tilde\theta)$, 
 Proposal: $\theta' = \theta\, e^{\sigma z}$, $z \sim N(0,1)$ $\;\Rightarrow\;$ proposal ratio $q(\theta \mid \theta') / q(\theta' \mid \theta) = \theta'/\theta$
 
 ::: panel-tabset
-### R
-
-``` r
-mh_step <- function(theta, logp, sigma, proposal_ratio = TRUE) {
-  theta_p <- theta * exp(sigma * rnorm(length(theta)))        # random walk on log theta
-  log_alpha <- logp(theta_p) - logp(theta)
-  if (proposal_ratio) log_alpha <- log_alpha + log(theta_p) - log(theta)  # log proposal ratio: log(theta'/theta)
-  ifelse(log(runif(length(theta))) < log_alpha, theta_p, theta)
-}
-```
-
 ### Julia
 
 ``` julia
@@ -325,6 +317,17 @@ function mh_step(rng, θ, logp, σ; proposal_ratio = true)
     if proposal_ratio logα += log(θp) - log(θ) end     # log proposal ratio: log(θ'/θ)
     return log(rand(rng)) < logα ? θp : θ
 end
+```
+
+### R
+
+``` r
+mh_step <- function(theta, logp, sigma, proposal_ratio = TRUE) {
+  theta_p <- theta * exp(sigma * rnorm(length(theta)))        # random walk on log theta
+  log_alpha <- logp(theta_p) - logp(theta)
+  if (proposal_ratio) log_alpha <- log_alpha + log(theta_p) - log(theta)  # log proposal ratio: log(theta'/theta)
+  ifelse(log(runif(length(theta))) < log_alpha, theta_p, theta)
+}
 ```
 
 ### Python
@@ -337,6 +340,7 @@ def mh_step(rng, theta, logp, sigma, proposal_ratio=True):
         log_alpha += np.log(theta_p) - np.log(theta)          # log proposal ratio: log(theta'/theta)
     return theta_p if np.log(rng.uniform()) < log_alpha else theta
 ```
+
 :::
 
 Target $\pi(\theta)$ = Gamma(3, 1), a stand-in posterior: $N = 100\,000$ exact draws, **one** step each, KS-test against $\pi$.
@@ -399,20 +403,6 @@ VectorXd newton(Fn grad, Hn hess, VectorXd theta,
 
 :::: {.column width="54%"}
 ::: panel-tabset
-### R
-
-``` r
-newton <- function(grad, hess, theta,
-                   eps = 1e-8, maxiter = 100) {
-  for (k in 1:maxiter) {
-    theta_new <- theta - solve(hess(theta), grad(theta))
-    if (norm(theta_new - theta, "2") < eps) return(theta_new)
-    theta <- theta_new
-  }
-  stop("Newton did not converge")
-}
-```
-
 ### Julia
 
 ``` julia
@@ -427,6 +417,20 @@ function newton(∇ℓ, ∇²ℓ, θ₀; ε = 1e-8, maxiter = 100)
 end
 ```
 
+### R
+
+``` r
+newton <- function(grad, hess, theta,
+                   eps = 1e-8, maxiter = 100) {
+  for (k in 1:maxiter) {
+    theta_new <- theta - solve(hess(theta), grad(theta))
+    if (norm(theta_new - theta, "2") < eps) return(theta_new)
+    theta <- theta_new
+  }
+  stop("Newton did not converge")
+}
+```
+
 ### Python
 
 ``` python
@@ -439,6 +443,7 @@ def newton(grad, hess, theta, eps=1e-8, maxiter=100):
         theta = theta_new
     raise RuntimeError("Newton did not converge")
 ```
+
 :::
 ::::
 ::::::
@@ -470,20 +475,20 @@ When code breaks numerically, AI tends to **patch the symptom** rather than ask 
 Example: intercept **plus all K dummies** (the dummy-variable trap)
 
 ::: panel-tabset
-### R
-
-``` r
-X <- cbind(1, model.matrix(~ group - 1))        # intercept + all K dummies
-# beta <- solve(crossprod(X), crossprod(X, y))  # fails: singular matrix
-beta <- solve(crossprod(X) + 1e-6 * diag(ncol(X)), crossprod(X, y))   # the "fix"
-```
-
 ### Julia
 
 ``` julia
 X = [ones(n) (group .== (1:K)')]                # intercept + all K dummies
 # β = (X'X) \ (X'y)                             # fails: singular matrix
 β = (X'X + 1e-6I) \ (X'y)                       # the "fix"
+```
+
+### R
+
+``` r
+X <- cbind(1, model.matrix(~ group - 1))        # intercept + all K dummies
+# beta <- solve(crossprod(X), crossprod(X, y))  # fails: singular matrix
+beta <- solve(crossprod(X) + 1e-6 * diag(ncol(X)), crossprod(X, y))   # the "fix"
 ```
 
 ### Python
@@ -493,6 +498,7 @@ X = np.column_stack([np.ones(n), np.eye(K)[group]])   # intercept + all K dummie
 # beta = np.linalg.solve(X.T @ X, X.T @ y)            # fails: singular matrix
 beta = np.linalg.solve(X.T @ X + 1e-6 * np.eye(K + 1), X.T @ y)   # the "fix"
 ```
+
 :::
 
 ## The error *was* the message
@@ -542,21 +548,6 @@ Commit message: *"Fix failing tests"*
 A file `.github/workflows/tests.yml` in the project:
 
 ::: panel-tabset
-### R
-
-``` yaml
-name: tests
-on: [push, pull_request]
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: r-lib/actions/setup-r@v2
-      - run: Rscript -e 'install.packages(c("testthat", "numDeriv", "withr"))'
-      - run: Rscript -e 'testthat::test_dir("R", stop_on_failure = TRUE)'
-```
-
 ### Julia
 
 ``` yaml
@@ -570,6 +561,21 @@ jobs:
       - uses: julia-actions/setup-julia@v2
       - run: julia --project=julia -e 'using Pkg; Pkg.instantiate()'
       - run: for f in julia/*test*.jl; do julia --project=julia "$f" || exit 1; done
+```
+
+### R
+
+``` yaml
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+      - run: Rscript -e 'install.packages(c("testthat", "numDeriv", "withr"))'
+      - run: Rscript -e 'testthat::test_dir("R", stop_on_failure = TRUE)'
 ```
 
 ### Python
@@ -587,6 +593,7 @@ jobs:
       - run: pip install -r python/requirements.txt
       - run: pytest python
 ```
+
 :::
 
 -   Every push gets a ✅ or ❌, on a **clean machine**: no "works on my laptop"
@@ -596,15 +603,6 @@ jobs:
 ## Code coverage: which lines did the tests run? {.medium}
 
 ::: panel-tabset
-### R
-
-``` r
-library(covr)
-cov <- file_coverage("ols.R", "test-ols.R")   # or package_coverage() for a package
-cov            # percentage per file
-report(cov)    # interactive HTML: untested lines in red
-```
-
 ### Julia
 
 ``` julia
@@ -614,12 +612,22 @@ Pkg.test("MyPackage"; coverage = true)
 # then summarise the .cov files with Coverage.jl (or upload to Codecov)
 ```
 
+### R
+
+``` r
+library(covr)
+cov <- file_coverage("ols.R", "test-ols.R")   # or package_coverage() for a package
+cov            # percentage per file
+report(cov)    # interactive HTML: untested lines in red
+```
+
 ### Python
 
 ``` bash
 pip install pytest-cov
 pytest --cov=mymodule --cov-report=term-missing   # lists the untested line numbers
 ```
+
 :::
 
 -   In GitHub Actions, upload to **Codecov**: every PR shows which new lines no test touches
